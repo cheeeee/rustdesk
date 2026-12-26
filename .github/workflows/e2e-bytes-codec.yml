@@ -22,7 +22,7 @@ permissions:
 
 # A new push waits for the run before it, so that builds under way still reach the cache.
 concurrency:
-  group: e2e-upload-native-arm-fixed
+  group: e2e-upload-native-arm-fixed-2
   cancel-in-progress: false
 
 env:
