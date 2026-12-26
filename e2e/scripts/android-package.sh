@@ -12,7 +12,8 @@ exported() { nm -D --defined-only "$1" | awk '{print $NF}' | grep -E '^(wire_|Ja
 unzip -p "$1" lib/x86_64/librustdesk.so >"$work/official.so"
 missing=$(comm -23 <(exported "$work/official.so") <(exported "$2"))
 [ -n "$(exported "$2")" ] && [ -z "$missing" ] || fail "$2 lacks functions of the official library: $(head -5 <<<"$missing" | tr '\n' ' ')"
-(cd "$work" && zip -q -d unsigned.apk 'META-INF/*' && zip -q -0 unsigned.apk lib/x86_64/librustdesk.so)
+# apksigner replaces the old signature. META-INF also has service files that the application needs.
+(cd "$work" && zip -q -0 unsigned.apk lib/x86_64/librustdesk.so)
 [ -f e2e.keystore ] || keytool -genkeypair -keystore e2e.keystore -storepass android -keypass android -alias e2e \
   -keyalg RSA -keysize 2048 -validity 30 -dname CN=e2e >/dev/null 2>&1
 "$BUILD_TOOLS/zipalign" -p -f 4 "$work/unsigned.apk" "$3"

@@ -12,9 +12,9 @@ concurrency:
 env:
   LINUX_RUN: "51898377052"
   MOBILE_RUN: "51915749567"
-  E2E_ANDROID_ROUNDS: "1"
-  PASSES: "1"
-  BUILDS: "repacked before"
+  E2E_ANDROID_ROUNDS: "3"
+  PASSES: "1 2"
+  BUILDS: "before after"
 defaults:
   run:
     shell: bash
