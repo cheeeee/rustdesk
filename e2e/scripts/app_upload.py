@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """app_upload.py <build>: the real application uploads a file, with its window open, minimized and
-open again. Prints MB/s for each. The job is put into the peer's settings; the application starts it by
-itself after it had to reconnect."""
+open again. Prints MB/s for each. The job is put into the peer's settings, the application offers to
+continue it."""
 
 import base64
 import ctypes
@@ -101,11 +101,11 @@ def main():
     time.sleep(2)
     picture(f"{build}-1-connected")
     result = {"build": build, "connected": connected, "windows": [title for _, title in windows()]}
-    # A lost connection. The settings and the log stay.
-    host.popen.kill()
-    host.popen.wait()
-    time.sleep(1)
-    host = run.Process([run.executable("before"), "--server"])
+    # The button that continues the job, on this machine's screen of 1024x768.
+    user32.SetCursorPos(932, 102)
+    time.sleep(0.3)
+    user32.mouse_event(2, 0, 0, 0, 0)
+    user32.mouse_event(4, 0, 0, 0, 0)
     result["started"] = run.wait_for(lambda: received(folder) > 0, 40)
     result["windows_after"] = [title for _, title in windows()]
     result["peer_file"] = (peers / f"{name}.toml").exists()
