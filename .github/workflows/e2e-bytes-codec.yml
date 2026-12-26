@@ -1,15 +1,17 @@
-# Rehearsal: the official nightly Android package against the official nightly Linux host.
+# The Android application in an emulator on both sides of a connection with this Linux machine.
 name: E2E Android
 on:
   push:
     branches: ["e2e/bytes-codec-android"]
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: e2e-bytes-codec-android
   cancel-in-progress: true
 env:
-  E2E_DRY: "1"
+  LINUX_RUN: "51898377052"
+  MOBILE_RUN: "51913833125"
 defaults:
   run:
     shell: bash
@@ -20,6 +22,14 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: {persist-credentials: false}
+      - name: Get the libraries built earlier
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          gh run download "$LINUX_RUN" -R "$GITHUB_REPOSITORY" -n libs-linux -D libs
+          gh run download "$MOBILE_RUN" -R "$GITHUB_REPOSITORY" -n libs-android -D libs-android ||
+            echo "::warning::no Android libraries yet, only the official package gets tested"
+          chmod +x libs/*/e2e-client
+          find libs libs-android -type f | xargs sha256sum || true
       - run: bash e2e/scripts/packages.sh
       - run: bash e2e/scripts/linux-prepare.sh
       - run: bash e2e/scripts/assemble.sh linux
@@ -28,13 +38,23 @@ jobs:
         run: |
           curl -sSfL --retry 3 -o official.apk https://github.com/rustdesk/rustdesk/releases/download/nightly/rustdesk-1.5.5-x86_64-signed.apk
           echo "e8920c7e44ee826bc0a70975ad45b6641ae94dd77e2e438f9d16479a1c775e56  official.apk" | sha256sum -c -
+          if [ -d libs-android ]; then
+            for build in before after; do
+              bash e2e/scripts/android-package.sh "$PWD/official.apk" "$PWD/libs-android/$build/librustdesk.so" "$PWD/$build.apk"
+            done
+          fi
       - name: Make a password
         run: |
           password="e2e$(openssl rand -hex 16)"
           echo "::add-mask::$password"
           echo "E2E_PASSWORD=$password" >> "$GITHUB_ENV"
-      - name: Session
-        run: python3 e2e/scripts/android.py official official.apk
+      - name: Test
+        run: |
+          failed=
+          builds=official
+          [ ! -d libs-android ] || builds="before after"
+          for build in $builds; do python3 e2e/scripts/android.py "$build" "$build.apk" || failed="$failed $build"; done
+          [ -z "$failed" ] || { echo "::error::failed:$failed"; exit 1; }
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with: {name: results-android, path: results, retention-days: 7}
