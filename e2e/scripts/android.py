@@ -36,6 +36,14 @@ def pointer():
     return run.output("xdotool", "getmouselocation").split(" screen")[0]
 
 
+def tap(x, y):
+    # Through the emulator's touch screen. What `input tap` injects has the size 1, and the application
+    # adds a second pointer to such a touch (AccessibilityListener), which makes it a two-finger tap.
+    adb("emu", "event", "mouse", x, y, 0, 1)
+    time.sleep(0.1)
+    adb("emu", "event", "mouse", x, y, 0, 0)
+
+
 def screenshot(name):
     with open(run.RESULTS / f"{name}.png", "wb") as file:
         subprocess.run([ADB, "exec-out", "screencap", "-p"], stdout=file)
@@ -71,7 +79,7 @@ def as_client(name):
             # The picture is as wide as the screen, so a tap's column on the host is known.
             wanted = []
             for x, y in ((0.3, 0.45), (0.7, 0.55)):
-                shell(f"input tap {int(width * x)} {int(height * y)}")
+                tap(int(width * x), int(height * y))
                 time.sleep(3)
                 places.append(pointer())
                 wanted.append(int(1280 * x))
