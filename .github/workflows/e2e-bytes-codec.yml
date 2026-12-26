@@ -55,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        build: [before, after]
+        build: [before-fixed, after-fixed]
     steps:
       - name: Checkout RustDesk
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -102,7 +102,7 @@ jobs:
         id: vcpkg-cache
         uses: ./.github/actions/vcpkg-cache-restore
         with:
-          name: e2e-x86_64-linux-android-${{ matrix.build }}
+          name: e2e-x86_64-linux-android-before
       - name: Install vcpkg dependencies
         env:
           VCPKG_BINARY_SOURCES: ${{ steps.vcpkg-cache.outputs.binary-sources }}
@@ -110,7 +110,7 @@ jobs:
         run: ./flutter/build_android_deps.sh x86_64
       - uses: ./.github/actions/vcpkg-cache-save
         with:
-          name: e2e-x86_64-linux-android-${{ matrix.build }}
+          name: e2e-x86_64-linux-android-before
       - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
         with:
           toolchain: ${{ env.RUST_VERSION }}

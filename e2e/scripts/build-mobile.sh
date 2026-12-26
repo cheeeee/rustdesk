@@ -9,7 +9,8 @@ pin_build_date
 case "$1" in
   android)
     for build in ${2:?}; do
-      patch_tree "$build"
+      patch_tree "${build%-fixed}"
+      case "$build" in *-fixed) git apply e2e/client-timer.patch; git diff --stat -- src ;; esac
       ./flutter/ndk_x64.sh
       mkdir -p "e2e-out/$build"
       cp target/x86_64-linux-android/release/liblibrustdesk.so "e2e-out/$build/librustdesk.so"
