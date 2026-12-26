@@ -9,7 +9,8 @@ pin_build_date
 patch_tree "${1%-fixed}"
 case "$1" in *-fixed) git apply e2e/client-timer.patch; git diff --stat -- src ;; esac
 cp e2e/upload/e2e_upload.rs examples/
-features=hwcodec,flutter,unix-file-copy-paste,screencapturekit
+# As upstream builds it for Intel: without screencapturekit.
+features=hwcodec,flutter,unix-file-copy-paste
 export MACOSX_DEPLOYMENT_TARGET=12.3
 cargo build --locked --release --example e2e_upload --features "$features"
 mkdir -p "e2e-out/$1"
