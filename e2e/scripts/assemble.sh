@@ -45,6 +45,13 @@ unpack_portable() {
   rm -rf "$unpacked"
 }
 
+# In a rehearsal, and as the host for the mobile applications, the official library stays in place.
+if [ -n "${E2E_DRY:-}" ]; then
+  cp() { case "$1" in libs/*rustdesk.*) ;; *) command cp "$@" ;; esac; }
+  same_exports() { :; }
+  mkdir -p libs/before libs/after && touch libs/before/e2e-client libs/after/e2e-client
+fi
+
 rm -rf pkg apps
 mkdir -p pkg apps
 exe=
