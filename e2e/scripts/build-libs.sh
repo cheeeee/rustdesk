@@ -17,7 +17,8 @@ case "$1" in
     ;;
   windows)
     lib=librustdesk.dll
-    features=hwcodec,vram,flutter
+    # As upstream builds it for ARM: vram exists only for x86.
+    features=hwcodec,flutter
     ;;
   macos)
     lib=liblibrustdesk.dylib
@@ -28,18 +29,19 @@ case "$1" in
 esac
 
 pin_build_date
-for build in before after; do
+builds=${E2E_BUILDS:-before after}
+for build in $builds; do
   patch_tree "$build"
   cargo build --locked --lib --release --features "$features"
   mkdir -p "e2e-out/$build"
   cp "target/release/${built:-$lib}" "e2e-out/$build/$lib"
 done
-! cmp -s "e2e-out/before/$lib" "e2e-out/after/$lib" || fail "the two libraries are identical"
+[ "$builds" != "before after" ] || ! cmp -s "e2e-out/before/$lib" "e2e-out/after/$lib" || fail "the two libraries are identical"
 
 cd e2e-out
 {
   echo "features: $features"
   echo "compiler: $(rustc -V)"
-  for file in before/* after/*; do echo "$file: $(sha256 "$file" | cut -d' ' -f1)"; done
-} >build-info.txt
-cat build-info.txt
+  for file in $(printf '%s/* ' $builds); do echo "$file: $(sha256 "$file" | cut -d' ' -f1)"; done
+} >"build-info-${builds// /-}.txt"
+cat build-info*.txt

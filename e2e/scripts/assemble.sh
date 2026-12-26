@@ -45,6 +45,13 @@ unpack_portable() {
   rm -rf "$unpacked"
 }
 
+# In a rehearsal, and as the host for the mobile applications, the official library stays in place.
+if [ -n "${E2E_DRY:-}" ]; then
+  cp() { case "$1" in libs/*rustdesk.*) ;; *) command cp "$@" ;; esac; }
+  same_exports() { :; }
+  mkdir -p libs/before libs/after && touch libs/before/e2e-client libs/after/e2e-client
+fi
+
 rm -rf pkg apps
 mkdir -p pkg apps
 exe=
@@ -71,10 +78,11 @@ case "$1" in
     exe=.exe
     # In session 0 there would be no desktop to share. Only for the log.
     query session || true
-    fetch nightly rustdesk-1.5.5-x86_64.exe ea5b6f91e49c523eb3a2ff09d1d0f79442b5c10e5e5145247f6a0286fb001de6
+    fetch nightly rustdesk-1.5.5-aarch64.exe f2bc892d906579302a87bd0c34a2a9c05d9a9a855b590a401cfa132c130c2171
     fetch 1.2.3 rustdesk-1.2.3-x86_64.exe 23b661d7bc171cd500d5096456905283ffe06479582b62d3bd5066633935d43e
     unpack_portable rustdesk-1.2.3-x86_64.exe apps/old
-    unpack_portable rustdesk-1.5.5-x86_64.exe pkg/new
+    unpack_portable rustdesk-1.5.5-aarch64.exe pkg/new
+    file pkg/new/rustdesk.exe pkg/new/librustdesk.dll apps/old/rustdesk.exe libs/*/* || true
     for build in before after; do
       cp -R pkg/new "apps/$build"
       cp "libs/$build/librustdesk.dll" "apps/$build/librustdesk.dll"

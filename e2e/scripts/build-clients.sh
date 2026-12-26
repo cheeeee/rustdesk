@@ -8,12 +8,13 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 exe=
 [ "${RUNNER_OS:-}" = Windows ] && exe=.exe
-for build in before after; do
+builds=${E2E_BUILDS:-before after}
+for build in $builds; do
   patch_tree "$build"
   cargo build --locked --release --manifest-path e2e/client/Cargo.toml
   mkdir -p "e2e-out/$build"
   cp "e2e/client/target/release/e2e-client$exe" "e2e-out/$build/"
 done
 patch_tree before
-! cmp -s "e2e-out/before/e2e-client$exe" "e2e-out/after/e2e-client$exe" ||
+[ "$builds" != "before after" ] || ! cmp -s "e2e-out/before/e2e-client$exe" "e2e-out/after/e2e-client$exe" ||
   fail "the two clients are identical"

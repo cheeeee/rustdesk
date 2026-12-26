@@ -387,10 +387,15 @@ def moving_picture():
         args = ["xterm", "-geometry", "80x20+600+300", "-e"]
         args += ["sh", "-c", "while :; do date +%s.%N; sleep 0.04; done"]
     else:
-        browser = {
-            "windows": r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-            "macos": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        browsers = {
+            "windows": [
+                r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+                r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+                r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+            ],
+            "macos": ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"],
         }[OS]
+        browser = next(path for path in browsers if Path(path).exists())
         args = [browser, f"--user-data-dir={WORK / 'browser'}", "--no-first-run"]
         args += ["--no-default-browser-check", "--use-mock-keychain", "--window-size=600,400"]
         args += [f"--app={(SCRIPTS / 'animation.html').as_uri()}"]
