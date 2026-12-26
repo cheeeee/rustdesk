@@ -57,6 +57,9 @@ def app_only():
 def save_log(name, host_log=""):
     text = run.redacted("\n".join(host_log.splitlines()[-120:]))
     text += "\n== logcat\n" + run.redacted("\n".join(adb("logcat", "-d", *app_only()).splitlines()[-400:]))
+    text += "\n== crashes\n" + run.redacted("\n".join(adb("logcat", "-b", "crash", "-d").splitlines()[-200:]))
+    ours = [line for line in adb("logcat", "-d").splitlines() if "flutter" in line or "ActivityManager" in line]
+    text += "\n== application\n" + run.redacted("\n".join(ours[-200:]))
     (run.RESULTS / f"{name}-log.txt").write_text(text, encoding="utf-8")
 
 
@@ -115,8 +118,11 @@ def write(path, text):
 
 
 def own(directory):
-    user = shell(f"stat -c %u {DATA}")
-    shell(f"chown -R {user}:{user} {directory}; restorecon -R {directory}")
+    # The label has the categories of this installation, which restorecon leaves alone in /data/data.
+    user, label = shell(f"stat -c '%u %C' {DATA}").split()
+    shell(f"chown -R {user}:{user} {directory}")
+    if directory.startswith(DATA):
+        shell(f"chcon -R {label} {directory}")
 
 
 def start_android_host():
@@ -209,6 +215,8 @@ def main():
         directory.mkdir(exist_ok=True)
     adb("root")
     adb("wait-for-device")
+    adb("logcat", "-G", "16M")
+    adb("logcat", "-b", "crash", "-c")
     adb("uninstall", APP)
     installed = adb("install", "-g", apk)
     if "Success" not in installed:
