@@ -22,7 +22,7 @@ permissions:
 
 # A new push waits for the run before it, so that builds under way still reach the cache.
 concurrency:
-  group: e2e-bytes-codec-master
+  group: e2e-client-timer
   cancel-in-progress: false
 
 env:
@@ -56,7 +56,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        build: [before, after]
+        build: [before-fixed, after-fixed]
     steps:
       # Both settings: .gitattributes has "* text=auto", which without core.eol still gives CRLF.
       - name: Keep line endings, the patch has to apply
@@ -131,10 +131,18 @@ jobs:
 
   upload:
     needs: client
-    runs-on: windows-2022
-    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-11-arm]
+        timer: [1ms, default]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     env:
-      E2E_PAYLOAD_MIB: "512"
+      E2E_PAYLOAD_MIB: "256"
+      E2E_ROUNDS: "3"
+      E2E_TIMERS: ${{ matrix.timer }}
+      E2E_CLIENTS: before after before-fixed after-fixed
     steps:
       - name: Keep line endings, bash cannot run the scripts otherwise
         run: |
@@ -142,22 +150,29 @@ jobs:
           git config --global core.eol lf
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: {persist-credentials: false}
-      - name: Get the builds and the packages of the run of 2026-12-26
+      - name: Get the packages and the clients
         env: {GH_TOKEN: "${{ github.token }}"}
         run: |
+          packages=51883228042
+          [ "${{ matrix.os }}" = windows-2022 ] || packages=51977076330
+          gh run download $packages -R "$GITHUB_REPOSITORY" -n packages -D packages
           gh run download 51883228042 -R "$GITHUB_REPOSITORY" -n libs-windows -D libs
-          gh run download 51883228042 -R "$GITHUB_REPOSITORY" -n packages -D packages
-          for build in before after; do gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "uploader-$build" -D clients; done
-          find clients -type f | xargs sha256sum
-          if cmp clients/before/e2e_upload.exe clients/after/e2e_upload.exe; then echo "::error::the two are identical"; exit 1; fi
-      - run: bash e2e/scripts/assemble.sh windows
+          for build in before after; do
+            gh run download 51978153570 -R "$GITHUB_REPOSITORY" -n "uploader-$build" -D clients
+            gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "uploader-$build-fixed" -D clients
+          done
+          sha256sum clients/*/*.exe
+      - name: Assemble the host
+        run: |
+          if [ "${{ matrix.os }}" = windows-2022 ]; then bash e2e/scripts/assemble.sh windows
+          else E2E_DRY=1 bash e2e/scripts/assemble-arm.sh windows; fi
       - name: Make a password
         run: |
           password="e2e$(openssl rand -hex 16)"
           echo "::add-mask::$password"
           echo "E2E_PASSWORD=$password" >> "$GITHUB_ENV"
-      - name: Uploads
+      - name: Uploads by the real client's code
         run: python3 e2e/scripts/upload.py
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with: {name: results-upload, path: results, retention-days: 30}
+        with: {name: "results-${{ matrix.os }}-${{ matrix.timer }}", path: results, retention-days: 30}

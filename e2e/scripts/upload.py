@@ -11,6 +11,10 @@ import sys
 import run
 
 
+CLIENTS = os.environ.get("E2E_CLIENTS", "before after").split()
+TIMERS = os.environ.get("E2E_TIMERS", "1ms default").split()
+
+
 def save_logs(name):
     text = "== host\n" + "\n".join(run.host_log().splitlines()[-80:])
     for path in run.log_dir().rglob("*.log"):
@@ -27,8 +31,8 @@ def main():
     target = run.WORK / "received.zip"
     results = []
     for number in range(1, run.ROUNDS + 1):
-        for timer in ("1ms", "default"):
-            for build in ("before", "after"):
+        for timer in TIMERS:
+            for build in CLIENTS:
                 target.unlink(missing_ok=True)
                 host = run.start_host("before")
                 run.start_manager("before")
@@ -50,13 +54,13 @@ def main():
                     save_logs(f"{number}-{timer}-{build}")
     run.kill_rustdesk()
     lines = [f"Upload of {run.PAYLOAD_MIB} MiB by the real client's code, {run.ROUNDS} rounds, seconds:", ""]
-    lines += ["| Timer | Before | After |", "|---|---|---|"]
-    for timer in ("1ms", "default"):
+    lines += ["| Timer | " + " | ".join(CLIENTS) + " |", "|---" * (len(CLIENTS) + 1) + "|"]
+    for timer in TIMERS:
         cells = []
-        for build in ("before", "after"):
+        for build in CLIENTS:
             times = [r["seconds"] for r in results if r["timer"] == timer and r["client"] == build and r["ok"]]
             cells.append(f"{', '.join(f'{t:.1f}' for t in times)} (**{statistics.median(times):.1f}**)" if times else "failed")
-        lines.append(f"| {timer} | {cells[0]} | {cells[1]} |")
+        lines.append(f"| {timer} | {' | '.join(cells)} |")
     text = "\n".join(lines) + "\n"
     run.log(text)
     (run.RESULTS / "upload.md").write_text(text)
