@@ -14,7 +14,7 @@ name: E2E bytes codec
 on:
   push:
     branches:
-      - "e2e/bytes-codec-mac2"
+      - "e2e/bytes-codec-mac3"
 
 permissions:
   contents: read
@@ -23,7 +23,7 @@ permissions:
 
 # A new push waits for the run before it, so that builds under way still reach the cache.
 concurrency:
-  group: e2e-bytes-codec-mac2
+  group: e2e-bytes-codec-mac3
   cancel-in-progress: false
 
 env:
@@ -55,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, macos-15]
+        os: [macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
