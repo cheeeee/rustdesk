@@ -1,5 +1,4 @@
-# Rehearsal on master: the unchanged official library stands in for both builds.
-name: E2E rehearsal
+name: E2E copy benchmark
 on:
   push:
     branches: ["e2e/bytes-codec-dry"]
@@ -8,137 +7,21 @@ permissions:
 concurrency:
   group: e2e-bytes-codec-dry
   cancel-in-progress: true
-env:
-  E2E_DRY: "1"
-  E2E_ROUNDS: "2"
-  E2E_PAYLOAD_MIB: "256"
-  E2E_COMPAT_MIB: "64"
 defaults:
   run:
     shell: bash
 jobs:
-  linux:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
+  copy:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+        rust: ["1.75", "1.94.1"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
-      - name: Keep line endings
-        if: runner.os == 'Windows'
-        run: git config --global core.autocrlf false && git config --global core.eol lf
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with: {repository: rustdesk/rustdesk, ref: "8fb3cfc846f36ec0c4d9b42a0208fd3a007eb36c", persist-credentials: false, submodules: recursive}
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with: {path: branch, persist-credentials: false}
-      - run: cp -R branch/e2e e2e
+        with: {persist-credentials: false}
       - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
-        with: {toolchain: "1.75"}
-      - name: Build the test client
-        run: bash e2e/scripts/build-clients.sh && mv e2e-out/before e2e-out/after libs/ && echo "dry run with the official library" > libs/build-info.txt
-      - run: sed -i.bak '/sha256sum packages/d' e2e/scripts/packages.sh && bash e2e/scripts/packages.sh
-      - run: bash e2e/scripts/linux-prepare.sh
-      - run: bash e2e/scripts/assemble.sh linux
-      - name: Make a password
-        id: ready
-        run: |
-          password="e2e$(openssl rand -hex 16)"
-          echo "::add-mask::$password"
-          echo "E2E_PASSWORD=$password" >> "$GITHUB_ENV"
-      - name: bench
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: python3 e2e/scripts/run.py bench
-      - name: session
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: python3 e2e/scripts/run.py session
-      - name: old-host
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: python3 e2e/scripts/run.py old-host
-      - name: old-client
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: python3 e2e/scripts/run.py old-client
-      - name: relay
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: python3 e2e/scripts/run.py relay
-      - name: Report
-        if: ${{ !cancelled() }}
-        run: python3 e2e/scripts/run.py report
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with: {name: dry-linux, path: results, retention-days: 7}
-  windows:
-    runs-on: windows-2022
-    timeout-minutes: 60
-    steps:
-      - name: Keep line endings
-        if: runner.os == 'Windows'
-        run: git config --global core.autocrlf false && git config --global core.eol lf
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with: {repository: rustdesk/rustdesk, ref: "8fb3cfc846f36ec0c4d9b42a0208fd3a007eb36c", persist-credentials: false, submodules: recursive}
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with: {path: branch, persist-credentials: false}
-      - run: cp -R branch/e2e e2e
-      - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
-        with: {toolchain: "1.75"}
-      - name: Build the test client
-        run: bash e2e/scripts/build-clients.sh && mv e2e-out/before e2e-out/after libs/ && echo "dry run with the official library" > libs/build-info.txt
-      - run: sed -i.bak '/sha256sum packages/d' e2e/scripts/packages.sh && bash e2e/scripts/packages.sh
-      - run: bash e2e/scripts/assemble.sh windows
-      - name: Make a password
-        id: ready
-        run: |
-          password="e2e$(openssl rand -hex 16)"
-          echo "::add-mask::$password"
-          echo "E2E_PASSWORD=$password" >> "$GITHUB_ENV"
-      - name: bench
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: python3 e2e/scripts/run.py bench
-      - name: session
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: python3 e2e/scripts/run.py session
-      - name: old-host
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: python3 e2e/scripts/run.py old-host
-      - name: old-client
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: python3 e2e/scripts/run.py old-client
-      - name: Report
-        if: ${{ !cancelled() }}
-        run: python3 e2e/scripts/run.py report
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with: {name: dry-windows, path: results, retention-days: 7}
-  macos:
-    runs-on: macos-latest
-    timeout-minutes: 60
-    steps:
-      - name: Keep line endings
-        if: runner.os == 'Windows'
-        run: git config --global core.autocrlf false && git config --global core.eol lf
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with: {repository: rustdesk/rustdesk, ref: "8fb3cfc846f36ec0c4d9b42a0208fd3a007eb36c", persist-credentials: false, submodules: recursive}
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with: {path: branch, persist-credentials: false}
-      - run: cp -R branch/e2e e2e
-      - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
-        with: {toolchain: "1.81"}
-      - name: Build the test client
-        run: bash e2e/scripts/build-clients.sh && mv e2e-out/before e2e-out/after libs/ && echo "dry run with the official library" > libs/build-info.txt
-      - run: sed -i.bak '/sha256sum packages/d' e2e/scripts/packages.sh && bash e2e/scripts/packages.sh
-      - run: bash e2e/scripts/assemble.sh macos
-      - run: bash e2e/scripts/macos-prepare.sh
-      - name: Make a password
-        id: ready
-        run: |
-          password="e2e$(openssl rand -hex 16)"
-          echo "::add-mask::$password"
-          echo "E2E_PASSWORD=$password" >> "$GITHUB_ENV"
-      - name: bench
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: python3 e2e/scripts/run.py bench
-      - name: session
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: python3 e2e/scripts/run.py session
-      - name: Report
-        if: ${{ !cancelled() }}
-        run: python3 e2e/scripts/run.py report
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with: {name: dry-macos, path: results, retention-days: 7}
+        with: {toolchain: "${{ matrix.rust }}"}
+      - run: cd e2e/copy && cargo build --release && for i in 1 2; do ./target/release/copy "${{ matrix.os }} rust-${{ matrix.rust }}"; done
