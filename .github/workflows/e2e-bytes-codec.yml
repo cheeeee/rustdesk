@@ -12,6 +12,7 @@ concurrency:
 env:
   LINUX_RUN: "51898377052"
   MOBILE_RUN: "51913833125"
+  E2E_ANDROID_ROUNDS: "1"
 defaults:
   run:
     shell: bash

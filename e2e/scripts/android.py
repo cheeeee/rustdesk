@@ -3,7 +3,7 @@
 
 android.py <name> <apk>
 client: the application controls the Linux host on this machine. Passes if the host sends video, and
-        if a swipe and a tap in the application arrive as motion and a click in the host's X server.
+        if taps in the application move the pointer of the host's X server there and click.
 host:   e2e-client connects to the application: a desktop session, then a file down and up.
 """
 import json
@@ -41,14 +41,21 @@ def screenshot(name):
         subprocess.run([ADB, "exec-out", "screencap", "-p"], stdout=file)
 
 
+def app_only():
+    pid = shell(f"pidof {APP}")
+    return [f"--pid={pid}"] if pid else []
+
+
 def save_log(name, host_log=""):
     text = run.redacted("\n".join(host_log.splitlines()[-120:]))
-    text += "\n== logcat\n" + run.redacted("\n".join(adb("logcat", "-d").splitlines()[-400:]))
+    text += "\n== logcat\n" + run.redacted("\n".join(adb("logcat", "-d", *app_only()).splitlines()[-400:]))
     (run.RESULTS / f"{name}-log.txt").write_text(text, encoding="utf-8")
 
 
 def as_client(name):
     result = {"build": name, "mode": "client", "ok": False}
+    # In touch mode a tap moves the pointer to its place and clicks there.
+    write(f"{DATA}/app_flutter/RustDesk_local.toml", "[options]\ntouch-mode = 'Y'\n")
     host = run.start_host("after")
     clicks = run.WORK / "clicks.txt"
     try:
@@ -61,19 +68,20 @@ def as_client(name):
             time.sleep(12)
             width, height = map(int, shell("wm size").split()[-1].split("x"))
             places = [pointer()]
-            # In mouse mode a swipe moves the pointer and a tap clicks where the pointer is.
-            for x, y in ((0.7, 0.55), (0.5, 0.5)):
-                start = f"{int(width * 0.3)} {int(height * 0.42)}"
-                shell(f"input swipe {start} {int(width * x)} {int(height * y)} 700")
-                time.sleep(2)
+            # The picture is as wide as the screen, so a tap's column on the host is known.
+            wanted = []
+            for x, y in ((0.3, 0.45), (0.7, 0.55)):
+                shell(f"input tap {int(width * x)} {int(height * y)}")
+                time.sleep(3)
                 places.append(pointer())
-            shell(f"input tap {width // 2} {height // 2}")
-            time.sleep(3)
+                wanted.append(int(1280 * x))
+            columns = [int(place.split()[0][2:]) for place in places[1:]]
             xinput.terminate()
             xinput.wait()
             result["pointer"] = places
-            result["moved"] = len(set(places)) == len(places)
-            result["clicked"] = "(RawButtonPress)" in clicks.read_text(errors="replace")
+            result["moved"] = all(abs(got - want) < 6 for got, want in zip(columns, wanted))
+            events = clicks.read_text(errors="replace")
+            result["clicked"] = events.count("(RawButtonPress)") >= 2
             screenshot(f"android-{name}-client")
             time.sleep(20)
             tail = run.host_log().rpartition("initial quality: ")[2]
@@ -151,7 +159,7 @@ def as_host(name):
         finally:
             moving.terminate()
             shell("pkill -f 'input swipe'")
-        results.append({"build": name, "mode": "host session"} | result)
+        results.append(result | {"build": name, "mode": "host session"})
         run.log(json.dumps(results[-1]))
         screenshot(f"android-{name}-host")
         payload, digest = run.make_payload(MIB)
@@ -175,7 +183,7 @@ def as_host(name):
                 result.pop("sha256_local", None)
                 received.unlink(missing_ok=True)
                 shell(f"rm -f {FILES}/received.zip")
-                results.append({"build": name, "mode": f"host {mode}", "round": number} | result)
+                results.append(result | {"build": name, "mode": f"host {mode}", "round": number})
                 run.log(json.dumps(results[-1]))
     except run.Failure as error:
         results.append({"build": name, "mode": "host", "ok": False, "error": str(error)})
