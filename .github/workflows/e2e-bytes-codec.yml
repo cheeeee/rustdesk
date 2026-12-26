@@ -14,8 +14,8 @@ env:
   MOBILE_RUN: "51915749567"
   E2E_ANDROID_ROUNDS: "3"
   PASSES: "1"
-  BUILDS: "before after"
-  E2E_ANDROID_MIB: "256"
+  BUILDS: "before after before-fixed after-fixed"
+  E2E_ANDROID_MIB: "64"
 defaults:
   run:
     shell: bash
@@ -30,8 +30,10 @@ jobs:
         env: {GH_TOKEN: "${{ github.token }}"}
         run: |
           gh run download "$LINUX_RUN" -R "$GITHUB_REPOSITORY" -n libs-linux -D libs
-          for build in before after; do
-            gh run download "$MOBILE_RUN" -R "$GITHUB_REPOSITORY" -n "libs-android-$build" -D libs-android
+          for build in $BUILDS; do
+            run=$MOBILE_RUN
+            case "$build" in *-fixed) run=51993990043 ;; esac
+            gh run download "$run" -R "$GITHUB_REPOSITORY" -n "libs-android-$build" -D libs-android
           done
           ! cmp -s libs-android/before/librustdesk.so libs-android/after/librustdesk.so
           chmod +x libs/*/e2e-client
