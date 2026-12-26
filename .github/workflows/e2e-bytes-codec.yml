@@ -13,12 +13,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-11-arm, windows-2025, windows-2022]
+        os: [windows-11-arm, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
       E2E_PAYLOAD_MIB: "256"
-      E2E_ROUNDS: "2"
+      E2E_ROUNDS: "4"
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Keep line endings, bash cannot run the scripts otherwise
