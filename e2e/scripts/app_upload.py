@@ -60,6 +60,12 @@ def main():
     build = sys.argv[1]
     for directory in (run.WORK, run.RESULTS):
         directory.mkdir(exist_ok=True)
+    # The questions of the first sign-in cover the screen, and a covered window draws nothing.
+    run.output("reg", "add", r"HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE", "/v", "DisablePrivacyExperience", "/t", "REG_DWORD", "/d", "1", "/f")
+    for name in ("WWAHost.exe", "CloudExperienceHostBroker.exe", "UserOOBEBroker.exe"):
+        run.log(run.output("taskkill", "/F", "/IM", name).strip())
+    time.sleep(3)
+    picture(f"{sys.argv[1]}-0-desktop")
     payload, folder = run.WORK / "big.zip", run.WORK / f"to-{build}"
     folder.mkdir()
     with open(payload, "wb") as file:
@@ -73,7 +79,8 @@ def main():
     password = os.environ["E2E_PASSWORD"]
     app = run.Process([run.executable(build), "--file-transfer", run.ADDRESS, "--password", password])
     connected = run.wait_for(lambda: "Connection opened" in run.host_log(), 60)
-    time.sleep(6)
+    run.wait_for(lambda: any("File" in title or "127.0.0.1" in title for _, title in windows()), 30)
+    time.sleep(8)
     picture(f"{build}-1-connected")
     result = {"build": build, "connected": connected, "windows": [title for _, title in windows()]}
     # A lost connection. The settings and the log stay.
@@ -81,7 +88,8 @@ def main():
     host.popen.wait()
     time.sleep(1)
     host = run.Process([run.executable("before"), "--server"])
-    result["started"] = run.wait_for(lambda: received(folder) > 0, 60)
+    result["started"] = run.wait_for(lambda: received(folder) > 0, 40)
+    result["windows_after"] = [title for _, title in windows()]
     picture(f"{build}-2-transfer")
     if result["started"]:
         time.sleep(2)
