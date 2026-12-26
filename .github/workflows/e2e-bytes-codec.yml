@@ -2,19 +2,20 @@
 name: E2E Android
 on:
   push:
-    branches: ["e2e/bytes-codec-android"]
+    branches: ["e2e/bytes-codec-android-upload"]
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: e2e-bytes-codec-android
+  group: e2e-bytes-codec-android-upload
   cancel-in-progress: true
 env:
   LINUX_RUN: "51898377052"
   MOBILE_RUN: "51915749567"
   E2E_ANDROID_ROUNDS: "3"
-  PASSES: "1 2"
+  PASSES: "1"
   BUILDS: "before after"
+  E2E_ANDROID_MIB: "256"
 defaults:
   run:
     shell: bash
@@ -57,7 +58,7 @@ jobs:
           failed=
           for pass in $PASSES; do
             for build in $BUILDS; do
-              python3 e2e/scripts/android.py "$build-$pass" "$build.apk" || failed="$failed $build-$pass"
+              python3 e2e/scripts/android_upload.py "$build" "$build.apk" || failed="$failed $build"
             done
           done
           [ -z "$failed" ] || { echo "::error::failed:$failed"; exit 1; }
