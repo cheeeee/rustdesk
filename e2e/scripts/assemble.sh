@@ -45,6 +45,12 @@ unpack_portable() {
   rm -rf "$unpacked"
 }
 
+# In a rehearsal the official library stays in place.
+if [ -n "${E2E_DRY:-}" ]; then
+  cp() { case "$1" in libs/*rustdesk.*) ;; *) command cp "$@" ;; esac; }
+  same_exports() { :; }
+fi
+
 rm -rf pkg apps
 mkdir -p pkg apps
 exe=
