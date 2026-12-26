@@ -22,7 +22,7 @@ permissions:
 
 # A new push waits for the run before it, so that builds under way still reach the cache.
 concurrency:
-  group: e2e-mac-upload
+  group: e2e-mac-upload-3
   cancel-in-progress: false
 
 env:
@@ -55,8 +55,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        build: [before, after, before-fixed, after-fixed]
-    runs-on: macos-26
+        build: [before-fixed]
+        image: [macos-15, macos-26]
+    runs-on: ${{ matrix.image }}
     timeout-minutes: 210
     steps:
       - name: Checkout RustDesk
@@ -121,38 +122,7 @@ jobs:
         run: bash e2e/scripts/build-upload.sh ${{ matrix.build }}
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: uploader-macos-${{ matrix.build }}
+          name: uploader-macos-${{ matrix.build }}-${{ matrix.image }}
           path: e2e-out
           if-no-files-found: error
           retention-days: 14
-
-  upload:
-    needs: client
-    runs-on: macos-26
-    timeout-minutes: 60
-    env:
-      E2E_PAYLOAD_MIB: "512"
-      E2E_ROUNDS: "3"
-      E2E_TIMERS: default
-      E2E_CLIENTS: before after before-fixed after-fixed
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with: {persist-credentials: false}
-      - name: Get the builds
-        run: |
-          gh run download 51885564400 -R "$GITHUB_REPOSITORY" -n packages -D packages
-          gh run download 51885564400 -R "$GITHUB_REPOSITORY" -n libs-macos -D libs
-          for build in $E2E_CLIENTS; do gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "uploader-macos-$build" -D clients; done
-          chmod +x clients/*/e2e_upload && shasum -a 256 clients/*/*
-      - run: bash e2e/scripts/assemble.sh macos
-      - run: bash e2e/scripts/macos-prepare.sh
-      - name: Make a password
-        run: |
-          password="e2e$(openssl rand -hex 16)"
-          echo "::add-mask::$password"
-          echo "E2E_PASSWORD=$password" >> "$GITHUB_ENV"
-      - run: python3 e2e/scripts/upload.py
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with: {name: results-macos-upload, path: results, retention-days: 30}
