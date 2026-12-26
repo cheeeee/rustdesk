@@ -1,13 +1,13 @@
 #!/bin/bash
 # Usage: assemble.sh <linux|windows|macos>
-# Makes apps/before and apps/after, the official 1.5.5 package with its library replaced by the
+# Makes apps/before and apps/after, the official nightly package of master with its library replaced by the
 # ones from libs/, and apps/old, the official 1.2.3 package. Nothing gets installed.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 # fetch <version> <file> <SHA-256>
 fetch() {
-  curl -sSfL --retry 3 -o "pkg/$2" "https://github.com/rustdesk/rustdesk/releases/download/$1/$2"
+  cp "packages/$1/$2" "pkg/$2"
   [ "$(sha256 "pkg/$2" | cut -d' ' -f1)" = "$3" ] || fail "$2: SHA-256 mismatch"
   echo "$2: SHA-256 matches"
 }
@@ -50,13 +50,12 @@ mkdir -p pkg apps
 exe=
 case "$1" in
   linux)
-    fetch 1.5.5 rustdesk-1.5.5-x86_64.deb 351ad84e10042e061170287ef5332c9fd8d2c8a41596441ea1fefbc452f4f26f
+    fetch nightly rustdesk-1.5.5-x86_64.deb 366d2213e450c40733d699ab2e7e9b8d6243a31d42fc6dc57e5a8684a6d6d278
     fetch 1.2.3 rustdesk-1.2.3-x86_64.deb bfa6ba63b2745ace87b2cdd4900de59dca339272a8fdf60a80f1702036b71178
     dpkg-deb -x pkg/rustdesk-1.5.5-x86_64.deb pkg/new
     dpkg-deb -x pkg/rustdesk-1.2.3-x86_64.deb pkg/old
     mv pkg/old/usr/lib/rustdesk apps/old
-    curl -sSfL --retry 3 -o pkg/server.zip \
-      https://github.com/rustdesk/rustdesk-server/releases/download/1.1.16/rustdesk-server-linux-amd64.zip
+    cp packages/server/rustdesk-server-linux-amd64.zip pkg/server.zip
     [ "$(sha256 pkg/server.zip | cut -d' ' -f1)" = 0565c41affe6c3f409b0bddfaf5a24ccbf3f64f5f8e3fec250b69a0d5f6bdbcf ] ||
       fail "the server package: SHA-256 mismatch"
     unzip -q pkg/server.zip -d pkg/server
@@ -72,7 +71,7 @@ case "$1" in
     exe=.exe
     # In session 0 there would be no desktop to share. Only for the log.
     query session || true
-    fetch 1.5.5 rustdesk-1.5.5-x86_64.exe 24102101febd3cecd44a31b015c36221bb21bd5369a580435252b43353888cd9
+    fetch nightly rustdesk-1.5.5-x86_64.exe ea5b6f91e49c523eb3a2ff09d1d0f79442b5c10e5e5145247f6a0286fb001de6
     fetch 1.2.3 rustdesk-1.2.3-x86_64.exe 23b661d7bc171cd500d5096456905283ffe06479582b62d3bd5066633935d43e
     unpack_portable rustdesk-1.2.3-x86_64.exe apps/old
     unpack_portable rustdesk-1.5.5-x86_64.exe pkg/new
@@ -87,7 +86,7 @@ case "$1" in
     done
     ;;
   macos)
-    fetch 1.5.5 rustdesk-1.5.5-aarch64.dmg 9ba7e31579d205f8e45aa2701f476f0bd42800f816a98167adec51202c98eb0a
+    fetch nightly rustdesk-1.5.5-aarch64.dmg 870e54455035d0722708018a12267e0df12745c568ddaca3e593a3feb95d4f9a
     mkdir pkg/mnt
     hdiutil attach -quiet -nobrowse -readonly -mountpoint pkg/mnt pkg/rustdesk-1.5.5-aarch64.dmg
     for build in before after; do

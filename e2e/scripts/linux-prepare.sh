@@ -49,6 +49,9 @@ done
 
 # The relay test runs the application as another user. It may use display :98, read the packages and
 # nothing else. The display has no other user's windows.
+sudo ip link add e2e0 type dummy
+sudo ip address add 10.99.0.1/24 dev e2e0
+sudo ip link set e2e0 up
 sudo useradd --create-home --shell /bin/bash viewer
 DISPLAY=:98 xhost +si:localuser:viewer >/dev/null
 dir=$PWD

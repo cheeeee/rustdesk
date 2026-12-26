@@ -14,6 +14,7 @@ settings and kills its processes, so it runs only on a throwaway runner.
 
 import contextlib
 import ctypes
+import functools
 import hashlib
 import json
 import os
@@ -41,6 +42,8 @@ VERSIONS = {"before": "1.5.5", "after": "1.5.5", "old": "1.2.3"}
 # Made up, so that the machine never gets a real ID and none can show up in a log or a picture.
 HOST_ID = "100000001"
 OLD_CLIENT_ID = "100000002"
+# hbbs and hbbr take what comes from a loopback address for commands of an administrator.
+RELAY_IP = "10.99.0.1"
 PHASES = ("bench", "session", "old-host", "old-client", "relay")
 
 
@@ -120,14 +123,34 @@ class Process:
 
 
 def windows_cpu_ms(handle):
+    """From the cycle counter: GetProcessTimes counts whole timer ticks and misses short bursts."""
     from ctypes import wintypes
 
-    times = [wintypes.FILETIME() for _ in range(4)]
-    if not ctypes.windll.kernel32.GetProcessTimes(
-        wintypes.HANDLE(int(handle)), *map(ctypes.byref, times)
+    cycles = ctypes.c_ulonglong()
+    if not ctypes.windll.kernel32.QueryProcessCycleTime(
+        wintypes.HANDLE(int(handle)), ctypes.byref(cycles)
     ):
         raise ctypes.WinError()
-    return sum(t.dwHighDateTime << 32 | t.dwLowDateTime for t in times[2:]) / 10_000
+    return cycles.value / windows_cycles_per_ms()
+
+
+@functools.lru_cache(maxsize=None)
+def windows_cycles_per_ms():
+    from ctypes import wintypes
+
+    def cycles():
+        value = ctypes.c_ulonglong()
+        # -2 stands for the calling thread.
+        ctypes.windll.kernel32.QueryThreadCycleTime(wintypes.HANDLE(-2), ctypes.byref(value))
+        return value.value
+
+    best = 0
+    for _ in range(5):
+        start, before = time.perf_counter(), cycles()
+        while time.perf_counter() - start < 0.1:
+            pass
+        best = max(best, (cycles() - before) / ((time.perf_counter() - start) * 1000))
+    return best
 
 
 def output(*args):
@@ -523,7 +546,7 @@ def relay():
     servers = {}
     try:
         # hbbs first: it creates the key that both use.
-        for name, args in (("hbbs", ["-r", "127.0.0.1", "-k", "_"]), ("hbbr", ["-k", "_"])):
+        for name, args in (("hbbs", ["-r", RELAY_IP, "-k", "_"]), ("hbbr", ["-k", "_"])):
             with open(logs[name], "wb") as file:
                 servers[name] = subprocess.Popen(
                     [str(ROOT / "apps/server" / name), *args],
@@ -535,7 +558,7 @@ def relay():
             if not wait_for(lambda: "Listening on websocket" in logs[name].read_text(), 20):
                 raise Failure(f"{name} does not start")
         key = (data / "id_ed25519.pub").read_text().strip()
-        options = f"[options]\ncustom-rendezvous-server = '127.0.0.1'\nkey = '{key}'\n"
+        options = f"[options]\ncustom-rendezvous-server = '{RELAY_IP}'\nkey = '{key}'\n"
 
         write_host_config()
         # Without the direct port, which hbbs needs for itself.
@@ -634,6 +657,23 @@ def run_phase(phase):
 # The report
 
 
+def time_table(runs):
+    yield "| Transfer | Before, s (median) | After, s (median) | Change |"
+    yield "|---|---|---|---|"
+    for mode in ("download", "upload"):
+        cells, medians = [], []
+        for build in ("before", "after"):
+            numbers = [
+                run["seconds"] for run in runs if (run["mode"], run["build"]) == (mode, build) and run["ok"]
+            ]
+            if not numbers:
+                break
+            medians.append(statistics.median(numbers))
+            cells.append(f"{', '.join(f'{n:.1f}' for n in numbers)} (**{medians[-1]:.1f}**)")
+        else:
+            yield f"| {mode} | {cells[0]} | {cells[1]} | {(medians[1] / medians[0] - 1) * 100:+.0f} % |"
+
+
 def cpu_table(runs):
     yield "| Transfer | Process | Before, ms (median) | After, ms (median) | Change |"
     yield "|---|---|---|---|---|"
@@ -691,7 +731,7 @@ def report():
     image = f"{os.environ.get('ImageOS', '?')} {os.environ.get('ImageVersion', '?')}"
     lines = [f"## {OS}: BytesCodec::encode without and with the patch", ""]
     lines += [f"Runner image {image}, commit {os.environ.get('GITHUB_SHA', '?')}.", ""]
-    lines += ["Official RustDesk 1.5.5 package, only its library rebuilt; direct TCP.", ""]
+    lines += ["Official nightly package of master 8fb3cfc84, only its library rebuilt; direct TCP.", ""]
     rows, ok = [], True
     for phase in phases:
         path = RESULTS / f"{OS}-{phase}.json"
@@ -704,6 +744,7 @@ def report():
         if phase == "bench":
             lines += [f"CPU time for {PAYLOAD_MIB} MiB, {ROUNDS} rounds, alternating:", ""]
             lines += [*cpu_table(data["runs"]), ""]
+            lines += ["Time from the first to the last block:", "", *time_table(data["runs"]), ""]
         for run in data["runs"]:
             name = run["mode"] + (f", round {run['round']}" if "round" in run else "")
             rows.append(f"| {name} | {peers[phase].format(**run)} | {describe(run)} |")
