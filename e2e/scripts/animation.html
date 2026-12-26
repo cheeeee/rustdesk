@@ -1,0 +1,11 @@
+<!doctype html>
+<title>e2e</title>
+<body style="margin:0;font:40px monospace">
+<div id="text"></div>
+<script>
+  // Something that changes all the time, so that the host has frames to send.
+  setInterval(() => {
+    document.body.style.background = `hsl(${(Date.now() / 20) % 360} 70% 70%)`;
+    document.getElementById("text").textContent = Date.now();
+  }, 40);
+</script>
