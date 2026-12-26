@@ -310,8 +310,12 @@ def run_client(build, mode, remote=None, local=None, timeout=900, meanwhile=lamb
 def measured(host, manager, run):
     """`run()` and the CPU time that it cost the host's two processes."""
     started = host_log().count("Start cm")
+    counters = macos_counters(host.popen.pid) if OS == "macos" else None
     server_ms, manager_ms = host.cpu_ms(), manager.cpu_ms(children=True)
     result = run()
+    if counters:
+        now = macos_counters(host.popen.pid)
+        result["server_counters"] = now and {key: now[key] - counters[key] for key in now}
     # The connection manager ends with its last connection.
     if not wait_for(lambda: not manager.running(), 15):
         log("::warning::the connection manager is still running after the connection")
@@ -368,7 +372,27 @@ def check_version(result, build):
     return result
 
 
+def macos_counters(pid):
+    """Instructions, cycles and wakeups of a process, as far as the machine reports them."""
+    buffer = (ctypes.c_uint64 * 64)()
+    libproc = ctypes.CDLL("/usr/lib/libproc.dylib")
+    if libproc.proc_pid_rusage(pid, 4, ctypes.byref(buffer)):
+        return None
+    # rusage_info_v4: a 16-byte UUID, then 64-bit fields.
+    return {"wakeups": buffer[4] + buffer[5], "instructions": buffer[31], "cycles": buffer[32]}
+
+
 def bench():
+    # Optionally keeps two cores busy, so that the processor does not lower its clock.
+    busy = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(int(os.environ.get("E2E_BUSY", "0")))]
+    try:
+        yield from bench_runs()
+    finally:
+        for process in busy:
+            process.kill()
+
+
+def bench_runs():
     payload, digest = make_payload(PAYLOAD_MIB)
     for number in range(1, ROUNDS + 1):
         for build in ("before", "after"):
