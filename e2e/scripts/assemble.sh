@@ -101,6 +101,13 @@ case "$1" in
       codesign --verify --deep --strict "$app"
     done
     hdiutil detach -quiet pkg/mnt
+    curl -sSfL --retry 3 -o pkg/old.dmg https://github.com/rustdesk/rustdesk/releases/download/1.2.3/rustdesk-1.2.3-aarch64.dmg
+    [ "$(sha256 pkg/old.dmg | cut -d' ' -f1)" = 647bc014238086d7a73a3d8f1543a1a559b5240f1796e1311a2142be0b57152e ] || fail "1.2.3: SHA-256 mismatch"
+    hdiutil attach -quiet -nobrowse -readonly -mountpoint pkg/mnt pkg/old.dmg
+    mkdir apps/old
+    ditto pkg/mnt/RustDesk.app apps/old/RustDesk.app
+    ls apps/old/RustDesk.app/Contents/MacOS
+    hdiutil detach -quiet pkg/mnt
     ;;
   *) fail "unknown system '$1'" ;;
 esac
