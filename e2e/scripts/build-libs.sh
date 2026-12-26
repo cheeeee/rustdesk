@@ -10,6 +10,8 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 case "$1" in
   linux)
+    # Cargo adds "lib" to the crate's name "librustdesk"; the package has it under the short name.
+    built=liblibrustdesk.so
     lib=librustdesk.so
     features=hwcodec,flutter,unix-file-copy-paste,drm,drm-wake
     ;;
@@ -30,7 +32,7 @@ for build in before after; do
   patch_tree "$build"
   cargo build --locked --lib --release --features "$features"
   mkdir -p "e2e-out/$build"
-  cp "target/release/$lib" "e2e-out/$build/"
+  cp "target/release/${built:-$lib}" "e2e-out/$build/$lib"
 done
 ! cmp -s "e2e-out/before/$lib" "e2e-out/after/$lib" || fail "the two libraries are identical"
 
