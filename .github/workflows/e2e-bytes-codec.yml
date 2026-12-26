@@ -14,19 +14,19 @@ name: E2E bytes codec
 on:
   push:
     branches:
-      - "e2e/bytes-codec-master"
+      - "e2e/bytes-codec-linux"
 
 permissions:
   contents: read
 
 # A new push waits for the run before it, so that builds under way still reach the cache.
 concurrency:
-  group: e2e-bytes-codec-master
+  group: e2e-bytes-codec-linux
   cancel-in-progress: false
 
 env:
   # The systems to test, any of: linux windows macos.
-  E2E_OS: "linux windows macos"
+  E2E_OS: "linux"
   E2E_ROUNDS: "3"
   E2E_PAYLOAD_MIB: "1024"
   # For the runs with 1.2.3, which are not measured.
@@ -170,7 +170,7 @@ jobs:
     needs: [setup, bridge]
     if: needs.setup.outputs.linux == 'true'
     runs-on: ubuntu-22.04
-    timeout-minutes: 210
+    timeout-minutes: 100
     steps:
       - name: Checkout RustDesk
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4

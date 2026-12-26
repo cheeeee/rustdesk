@@ -1,4 +1,6 @@
 # Sourced by the build scripts, which run from the root of the RustDesk checkout.
+# In a container with a terminal, git would open a pager and wait for a key.
+export GIT_PAGER=cat PAGER=cat
 hbb=libs/hbb_common
 hbb_sha=4aa4ed26519b15ede45ca3fa5b955c687b4cd3ae
 patch_file=$PWD/e2e/hbb_common-bytes-codec.patch
