@@ -1,7 +1,7 @@
-name: Download check
+name: Upload by the application
 on:
   push:
-    branches: ["e2e/bytes-codec-download-check"]
+    branches: ["e2e/bytes-codec-app-upload"]
 permissions:
   contents: read
   actions: read
@@ -9,16 +9,14 @@ defaults:
   run:
     shell: bash
 jobs:
-  download:
+  app:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-11-arm, windows-2025]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+        build: [before, after]
+    runs-on: windows-11-arm
+    timeout-minutes: 20
     env:
-      E2E_PAYLOAD_MIB: "256"
-      E2E_ROUNDS: "4"
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Keep line endings, bash cannot run the scripts otherwise
@@ -29,16 +27,13 @@ jobs:
         with: {persist-credentials: false}
       - name: Get the builds and assemble the applications
         run: |
-          if [ "${{ matrix.os }}" = windows-11-arm ]; then
-            gh run download 51977076330 -R "$GITHUB_REPOSITORY" -n packages -D packages
-            for build in before after; do gh run download 51977076330 -R "$GITHUB_REPOSITORY" -n "libs-windows-arm-$build" -D libs; done
-            bash e2e/scripts/assemble-arm.sh windows
-          else
-            gh run download 51883228042 -R "$GITHUB_REPOSITORY" -n packages -D packages
-            gh run download 51883228042 -R "$GITHUB_REPOSITORY" -n libs-windows -D libs
-            bash e2e/scripts/assemble.sh windows
-          fi
+          gh run download 51977076330 -R "$GITHUB_REPOSITORY" -n packages -D packages
+          for build in before after; do gh run download 51977076330 -R "$GITHUB_REPOSITORY" -n "libs-windows-arm-$build" -D libs; done
+          bash e2e/scripts/assemble-arm.sh windows
           password="e2e$(openssl rand -hex 16)"
           echo "::add-mask::$password"
           echo "E2E_PASSWORD=$password" >> "$GITHUB_ENV"
-      - run: python3 e2e/scripts/download.py
+      - run: python3 e2e/scripts/app_upload.py ${{ matrix.build }}
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with: {name: "results-app-${{ matrix.build }}", path: results, retention-days: 14}
