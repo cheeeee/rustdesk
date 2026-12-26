@@ -13,7 +13,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        build: [before, after]
+        build: [before, after, before-fixed, after-fixed]
+        pass: [1, 2]
     runs-on: windows-11-arm
     timeout-minutes: 20
     env:
@@ -30,10 +31,17 @@ jobs:
           gh run download 51977076330 -R "$GITHUB_REPOSITORY" -n packages -D packages
           for build in before after; do gh run download 51977076330 -R "$GITHUB_REPOSITORY" -n "libs-windows-arm-$build" -D libs; done
           bash e2e/scripts/assemble-arm.sh windows
+          case "${{ matrix.build }}" in
+            *-fixed)
+              gh run download 51988103359 -R "$GITHUB_REPOSITORY" -n "uploader-arm-${{ matrix.build }}" -D fixed
+              cp -R apps/before "apps/${{ matrix.build }}"
+              cp "fixed/${{ matrix.build }}/librustdesk.dll" "apps/${{ matrix.build }}/librustdesk.dll" ;;
+          esac
+          sha256sum apps/*/librustdesk.dll
           password="e2e$(openssl rand -hex 16)"
           echo "::add-mask::$password"
           echo "E2E_PASSWORD=$password" >> "$GITHUB_ENV"
       - run: python3 e2e/scripts/app_upload.py ${{ matrix.build }}
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with: {name: "results-app-${{ matrix.build }}", path: results, retention-days: 14}
+        with: {name: "results-app-${{ matrix.build }}-${{ matrix.pass }}", path: results, retention-days: 14}
