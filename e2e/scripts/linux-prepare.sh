@@ -10,7 +10,7 @@ sudo apt-get install -y -q --no-install-recommends \
   libva2 libva-drm2 libva-x11-2 libvdpau1 libgstreamer-plugins-base1.0-0 libpam0g \
   gstreamer1.0-pipewire libayatana-appindicator3-1 libegl1 libgles2 libgl1-mesa-dri libpulse0 \
   libxkbcommon0 libxtst6 \
-  xvfb x11-utils dbus openbox xterm xdotool xclip xinput imagemagick
+  xvfb x11-utils x11-xserver-utils unzip dbus openbox xterm xdotool xclip xinput imagemagick
 
 # The host asks logind who uses the local seat. On a runner nobody does, 1.5.5 takes that for a
 # login screen and never starts its connection manager. Answer as on a desktop with X11.
@@ -46,3 +46,13 @@ done
   echo "RUSTDESK_FORCED_DISPLAY_SERVER=x11"
   echo "NO_AT_BRIDGE=1"
 } >>"$GITHUB_ENV"
+
+# The relay test runs the application as another user. It may use display :98, read the packages and
+# nothing else. The display has no other user's windows.
+sudo useradd --create-home --shell /bin/bash viewer
+DISPLAY=:98 xhost +si:localuser:viewer >/dev/null
+dir=$PWD
+while [ "$dir" != / ]; do
+  [ -O "$dir" ] && chmod o+x "$dir"
+  dir=$(dirname "$dir")
+done

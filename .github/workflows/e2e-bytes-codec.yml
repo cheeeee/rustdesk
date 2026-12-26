@@ -582,6 +582,10 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: python3 e2e/scripts/run.py old-client
 
+      - name: Through the relay, encrypted
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: python3 e2e/scripts/run.py relay
+
       - name: Report
         if: ${{ !cancelled() }}
         run: python3 e2e/scripts/run.py report

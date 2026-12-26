@@ -5,6 +5,7 @@ bench       before and after, alternating: a file down and up, with checksums an
 session     before and after: a desktop session with input, clipboard and video
 old-host    the official 1.2.3 as the host, the patched client
 old-client  the official 1.2.3 application connected to the patched host, with a screenshot
+relay       Linux: the patched application to the patched host through hbbs and hbbr, encrypted
 report      the results of all phases as Markdown
 
 Expects apps/ from assemble.sh, libs/ from the build job and E2E_PASSWORD. It wipes RustDesk's
@@ -40,7 +41,7 @@ VERSIONS = {"before": "1.5.5", "after": "1.5.5", "old": "1.2.3"}
 # Made up, so that the machine never gets a real ID and none can show up in a log or a picture.
 HOST_ID = "100000001"
 OLD_CLIENT_ID = "100000002"
-PHASES = ("bench", "session", "old-host", "old-client")
+PHASES = ("bench", "session", "old-host", "old-client", "relay")
 
 
 class Failure(Exception):
@@ -512,6 +513,86 @@ def old_client():
     yield result
 
 
+def relay():
+    """The official server on this machine. The host is reachable only by its ID, "/r" makes the
+    application ask for the relay, and the server's key turns the encryption on."""
+    kill_rustdesk()
+    data = WORK / "server"
+    data.mkdir()
+    logs = {name: data / f"{name}.log" for name in ("hbbs", "hbbr")}
+    servers = {}
+    try:
+        # hbbs first: it creates the key that both use.
+        for name, args in (("hbbs", ["-r", "127.0.0.1", "-k", "_"]), ("hbbr", ["-k", "_"])):
+            with open(logs[name], "wb") as file:
+                servers[name] = subprocess.Popen(
+                    [str(ROOT / "apps/server" / name), *args],
+                    cwd=data,
+                    stdin=subprocess.DEVNULL,
+                    stdout=file,
+                    stderr=subprocess.STDOUT,
+                )
+            if not wait_for(lambda: "Listening on websocket" in logs[name].read_text(), 20):
+                raise Failure(f"{name} does not start")
+        key = (data / "id_ed25519.pub").read_text().strip()
+        options = f"[options]\ncustom-rendezvous-server = '127.0.0.1'\nkey = '{key}'\n"
+
+        write_host_config()
+        # Without the direct port, which hbbs needs for itself.
+        (config_dir() / "RustDesk2.toml").write_text(options)
+        host = Process([executable("after"), "--server"])
+        settings = config_dir() / "RustDesk.toml"
+        if not wait_for(lambda: "key_confirmed = true" in settings.read_text(), 90):
+            raise Failure("the host did not register at hbbs")
+
+        # Another user is another computer: own settings, own IPC, own display.
+        viewer_config = "/home/viewer/.config/rustdesk"
+        output("sudo", "-u", "viewer", "mkdir", "-p", viewer_config)
+        for name, text in (
+            ("RustDesk.toml", f"id = '{OLD_CLIENT_ID}'\n"),
+            ("RustDesk2.toml", options),
+        ):
+            subprocess.run(
+                ["sudo", "-u", "viewer", "tee", f"{viewer_config}/{name}"],
+                input=text.encode(),
+                stdout=subprocess.DEVNULL,
+                check=True,
+            )
+        display = os.environ["E2E_OLD_APP_DISPLAY"]
+        env = ["env", "HOME=/home/viewer", f"DISPLAY={display}", "NO_AT_BRIDGE=1"]
+        env += ["XDG_SESSION_TYPE=x11", "RUSTDESK_FORCED_DISPLAY_SERVER=x11"]
+        app = ["dbus-run-session", "--", executable("after"), "--connect", f"{HOST_ID}/r"]
+        app += ["--password", os.environ["E2E_PASSWORD"]]
+        with moving_picture():
+            viewer = Process(["sudo", "-u", "viewer", *env, *app])
+            streaming = wait_for(lambda: "initial quality: " in host_log(), 120)
+            time.sleep(10)
+            shown = screenshot(RESULTS / f"{OS}-relay-session.png")
+        paired = "got paired" in logs["hbbr"].read_text()
+        result = {"build": "after", "mode": "relay", "ok": True, "paired_at_relay": paired}
+        result["relay_raw"] = "Both are raw" in logs["hbbr"].read_text()
+        if not streaming:
+            fail_result(result, "the host never sent video")
+        elif "Connection closed: " in host_log().rpartition("initial quality: ")[2]:
+            fail_result(result, "the session did not last")
+        elif not host.running() or not viewer.running():
+            fail_result(result, "the host or the application exited")
+        elif not shown:
+            fail_result(result, "no session window, or no picture of it")
+        if not paired:
+            fail_result(result, "the connection did not go through hbbr")
+        if not result["ok"]:
+            text = "\n".join(path.read_text()[-4000:] for path in logs.values())
+            (RESULTS / f"{OS}-relay-server-log.txt").write_text(redacted(text), encoding="utf-8")
+        log(json.dumps(result))
+        yield result
+    finally:
+        output("sudo", "pkill", "-KILL", "-u", "viewer")
+        for server in servers.values():
+            server.kill()
+            server.wait()
+
+
 def redacted(text):
     text = text.replace(os.environ["E2E_PASSWORD"], "<password>")
     text = re.sub(r"[A-Za-z0-9+/=_-]{24,}", "<long>", text)
@@ -523,6 +604,7 @@ def run_phase(phase):
     for directory in (WORK, RESULTS):
         directory.mkdir(exist_ok=True)
     generator = {"bench": bench, "session": session, "old-host": old_host, "old-client": old_client}
+    generator["relay"] = relay
     results, error = [], None
     try:
         for result in generator[phase]():
@@ -587,6 +669,8 @@ def describe(result):
         return text
     if result["mode"] == "old-client":
         return "video streamed, see the screenshot"
+    if result["mode"] == "relay":
+        return "video streamed through hbbr 1.1.16, encrypted, see the screenshot"
     return f"{result['bytes'] / 2**20:.0f} MiB in {result['seconds']:.1f} s, SHA-256 equal"
 
 
@@ -596,8 +680,9 @@ def report():
         "session": "{build} host, {build} client",
         "old-host": "official 1.2.3 host, patched client",
         "old-client": "patched host, official 1.2.3 application",
+        "relay": "patched host, patched application",
     }
-    phases = PHASES if OS != "macos" else PHASES[:2]
+    phases = {"linux": PHASES, "windows": PHASES[:4], "macos": PHASES[:2]}[OS]
     image = f"{os.environ.get('ImageOS', '?')} {os.environ.get('ImageVersion', '?')}"
     lines = [f"## {OS}: BytesCodec::encode without and with the patch", ""]
     lines += [f"Runner image {image}, commit {os.environ.get('GITHUB_SHA', '?')}.", ""]

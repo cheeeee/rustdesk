@@ -55,6 +55,13 @@ case "$1" in
     dpkg-deb -x pkg/rustdesk-1.5.5-x86_64.deb pkg/new
     dpkg-deb -x pkg/rustdesk-1.2.3-x86_64.deb pkg/old
     mv pkg/old/usr/lib/rustdesk apps/old
+    curl -sSfL --retry 3 -o pkg/server.zip \
+      https://github.com/rustdesk/rustdesk-server/releases/download/1.1.16/rustdesk-server-linux-amd64.zip
+    [ "$(sha256 pkg/server.zip | cut -d' ' -f1)" = 0565c41affe6c3f409b0bddfaf5a24ccbf3f64f5f8e3fec250b69a0d5f6bdbcf ] ||
+      fail "the server package: SHA-256 mismatch"
+    unzip -q pkg/server.zip -d pkg/server
+    mv pkg/server/amd64 apps/server
+    chmod +x apps/server/*
     for build in before after; do
       cp -a pkg/new/usr/share/rustdesk "apps/$build"
       same_exports "apps/$build/lib/librustdesk.so" "libs/$build/librustdesk.so"
