@@ -42,7 +42,8 @@ def main():
                 result = {"round": number, "timer": timer, "client": build, "ok": False}
                 before = host.cpu_ms()
                 client = run.Process([program, run.ADDRESS, payload, target, timer, out])
-                result["exit"] = client.popen.wait(400)
+                run.wait_for(lambda: not client.running(), 400, 0.1)
+                result["exit"] = client.popen.returncode
                 if out.exists():
                     result["seconds"] = float(out.read_text())
                     result["client_cpu_ms"] = round(client.cpu_ms())
