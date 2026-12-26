@@ -22,7 +22,7 @@ permissions:
 
 # A new push waits for the run before it, so that builds under way still reach the cache.
 concurrency:
-  group: e2e-upload-native-arm
+  group: e2e-upload-native-arm-fixed
   cancel-in-progress: false
 
 env:
@@ -54,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        build: [before, after]
+        build: [before-fixed, after-fixed]
     env:
       E2E_BUILDS: ${{ matrix.build }}
     steps:
@@ -140,12 +140,18 @@ jobs:
 
   upload:
     needs: client
+    strategy:
+      fail-fast: false
+      matrix:
+        timer: [1ms, default]
     runs-on: windows-11-arm
     timeout-minutes: 45
     env:
       E2E_DRY: "1"
       E2E_PAYLOAD_MIB: "256"
-      E2E_ROUNDS: "4"
+      E2E_ROUNDS: "3"
+      E2E_TIMERS: ${{ matrix.timer }}
+      E2E_CLIENTS: before after before-fixed after-fixed
     steps:
       - name: Keep line endings, bash cannot run the scripts otherwise
         run: |
@@ -158,7 +164,10 @@ jobs:
         run: |
           gh run download 51977076330 -R "$GITHUB_REPOSITORY" -n packages -D packages
           gh run download 51883228042 -R "$GITHUB_REPOSITORY" -n libs-windows -D libs
-          for build in before after; do gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "uploader-arm-$build" -D clients; done
+          for build in before after; do
+            gh run download 51982380429 -R "$GITHUB_REPOSITORY" -n "uploader-arm-$build" -D clients
+            gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "uploader-arm-$build-fixed" -D clients
+          done
           file clients/*/*.exe; sha256sum clients/*/*.exe
       - run: bash e2e/scripts/assemble.sh windows
       - name: Make a password
@@ -170,4 +179,4 @@ jobs:
         run: python3 e2e/scripts/upload.py
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with: {name: results-upload-arm, path: results, retention-days: 30}
+        with: {name: "results-upload-arm-${{ matrix.timer }}", path: results, retention-days: 30}
