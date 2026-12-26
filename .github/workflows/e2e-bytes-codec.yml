@@ -1,148 +1,25 @@
-# End-to-end test of a one-line change to BytesCodec::encode in hbb_common, on real RustDesk builds.
-#
-# Takes the official 1.5.5 packages and replaces only the Rust library, built from the 1.5.5 tag
-# twice: without and with the patch. The Flutter part, the only one that the patch cannot reach,
-# stays the official build. Hosts and clients run on one runner over direct TCP, without a server.
-#
-# Expects in the branch that it is pushed to:
-#   .github/workflows/e2e-bytes-codec.yml   this file
-#   e2e/client/                             the test client
-#   e2e/scripts/                            the scripts used below
-#   e2e/hbb_common-bytes-codec.patch        the change under test
-name: E2E bytes codec
-
+name: Download check
 on:
   push:
-    branches:
-      - "e2e/bytes-codec-master"
-
+    branches: ["e2e/bytes-codec-download-check"]
 permissions:
   contents: read
   actions: read
-
-# A new push waits for the run before it, so that builds under way still reach the cache.
-concurrency:
-  group: e2e-client-timer
-  cancel-in-progress: false
-
-env:
-  # The systems to test, any of: linux windows macos.
-  E2E_OS: "linux windows macos"
-  E2E_ROUNDS: "3"
-  E2E_PAYLOAD_MIB: "1024"
-  # For the runs with 1.2.3, which are not measured.
-  E2E_COMPAT_MIB: "256"
-  # Finished builds are cached by the patch, the client and the build scripts. Increase this after
-  # a change to a build job below, or to build again anyway.
-  BUILD_REV: "1"
-  # master, the commit of the nightly packages, and the versions its flutter-build.yml and bridge.yml use.
-  RUSTDESK_SHA: "8fb3cfc846f36ec0c4d9b42a0208fd3a007eb36c"
-  RUST_VERSION: "1.75"
-  MAC_RUST_VERSION: "1.81"
-  LLVM_VERSION: "15.0.6"
-  VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
-  CARGO_EXPAND_VERSION: "1.0.95"
-  FLUTTER_RUST_BRIDGE_VERSION: "1.80.1"
-  BRIDGE_FLUTTER_VERSION: "3.22.3"
-
 defaults:
   run:
     shell: bash
-
 jobs:
-  client:
-    runs-on: windows-2022
-    timeout-minutes: 120
+  download:
     strategy:
       fail-fast: false
       matrix:
-        build: [before-fixed, after-fixed]
-    steps:
-      # Both settings: .gitattributes has "* text=auto", which without core.eol still gives CRLF.
-      - name: Keep line endings, the patch has to apply
-        run: |
-          git config --global core.autocrlf false
-          git config --global core.eol lf
-
-      - name: Checkout RustDesk
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with:
-          repository: rustdesk/rustdesk
-          ref: ${{ env.RUSTDESK_SHA }}
-          persist-credentials: false
-          submodules: recursive
-
-      - name: Checkout the test
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with:
-          path: branch
-          persist-credentials: false
-
-      - name: Copy the test
-        run: cp -R branch/e2e e2e
-
-      - name: Restore bridge files
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: bridge
-          path: src
-          run-id: "51883228042"
-          github-token: ${{ github.token }}
-
-      - name: Install LLVM and Clang
-        uses: KyleMayes/install-llvm-action@ebc0426251bc40c7cd31162802432c68818ab8f0 # v2.0.9
-        with:
-          version: ${{ env.LLVM_VERSION }}
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
-        with:
-          toolchain: ${{ env.RUST_VERSION }}
-          targets: x86_64-pc-windows-msvc
-
-      - name: Setup vcpkg
-        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11
-        with:
-          vcpkgDirectory: C:\vcpkg
-          vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
-          doNotCache: true
-
-      - name: Restore vcpkg binary cache
-        id: vcpkg-cache
-        uses: ./.github/actions/vcpkg-cache-restore
-        with:
-          name: e2e-x86_64-pc-windows-msvc
-
-      - name: Install vcpkg dependencies
-        env:
-          VCPKG_BINARY_SOURCES: ${{ steps.vcpkg-cache.outputs.binary-sources }}
-          VCPKG_DEFAULT_HOST_TRIPLET: x64-windows-static
-        run: $VCPKG_ROOT/vcpkg install --triplet x64-windows-static --x-install-root="$VCPKG_ROOT/installed"
-
-      - name: Build the uploader
-        run: bash e2e/scripts/build-upload.sh ${{ matrix.build }}
-
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: uploader-${{ matrix.build }}
-          path: e2e-out
-          if-no-files-found: error
-          retention-days: 7
-
-  upload:
-    needs: client
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2022, windows-11-arm]
-        timer: [1ms, default]
+        os: [windows-11-arm, windows-2025, windows-2022]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 30
     env:
       E2E_PAYLOAD_MIB: "256"
-      E2E_ROUNDS: "3"
-      E2E_TIMERS: ${{ matrix.timer }}
-      E2E_CLIENTS: before after before-fixed after-fixed
+      E2E_ROUNDS: "2"
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Keep line endings, bash cannot run the scripts otherwise
         run: |
@@ -150,29 +27,18 @@ jobs:
           git config --global core.eol lf
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: {persist-credentials: false}
-      - name: Get the packages and the clients
-        env: {GH_TOKEN: "${{ github.token }}"}
+      - name: Get the builds and assemble the applications
         run: |
-          packages=51883228042
-          [ "${{ matrix.os }}" = windows-2022 ] || packages=51977076330
-          gh run download $packages -R "$GITHUB_REPOSITORY" -n packages -D packages
-          gh run download 51883228042 -R "$GITHUB_REPOSITORY" -n libs-windows -D libs
-          for build in before after; do
-            gh run download 51978153570 -R "$GITHUB_REPOSITORY" -n "uploader-$build" -D clients
-            gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "uploader-$build-fixed" -D clients
-          done
-          sha256sum clients/*/*.exe
-      - name: Assemble the host
-        run: |
-          if [ "${{ matrix.os }}" = windows-2022 ]; then bash e2e/scripts/assemble.sh windows
-          else E2E_DRY=1 bash e2e/scripts/assemble-arm.sh windows; fi
-      - name: Make a password
-        run: |
+          if [ "${{ matrix.os }}" = windows-11-arm ]; then
+            gh run download 51977076330 -R "$GITHUB_REPOSITORY" -n packages -D packages
+            for build in before after; do gh run download 51977076330 -R "$GITHUB_REPOSITORY" -n "libs-windows-arm-$build" -D libs; done
+            bash e2e/scripts/assemble-arm.sh windows
+          else
+            gh run download 51883228042 -R "$GITHUB_REPOSITORY" -n packages -D packages
+            gh run download 51883228042 -R "$GITHUB_REPOSITORY" -n libs-windows -D libs
+            bash e2e/scripts/assemble.sh windows
+          fi
           password="e2e$(openssl rand -hex 16)"
           echo "::add-mask::$password"
           echo "E2E_PASSWORD=$password" >> "$GITHUB_ENV"
-      - name: Uploads by the real client's code
-        run: python3 e2e/scripts/upload.py
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with: {name: "results-${{ matrix.os }}-${{ matrix.timer }}", path: results, retention-days: 30}
+      - run: python3 e2e/scripts/download.py
