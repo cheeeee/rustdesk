@@ -46,7 +46,7 @@ def main():
             size = adb("shell", "wm", "size").split()[-1].split("x")
             width, height = map(int, size)
             moved = []
-            for x, y in ((0.35, 0.30), (0.65, 0.45), (0.5, 0.6)):
+            for x, y in ((0.3, 0.45), (0.7, 0.55), (0.5, 0.6)):
                 adb("shell", "input", "tap", str(int(width * x)), str(int(height * y)))
                 time.sleep(2)
                 moved.append(pointer())

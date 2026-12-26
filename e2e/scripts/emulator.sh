@@ -17,6 +17,10 @@ nohup "$sdk/emulator/emulator" -avd e2e -no-window -no-audio -no-boot-anim -no-s
 adb=$sdk/platform-tools/adb
 timeout 300 "$adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -20 /tmp/emulator.log; fail "the emulator did not start"; }
 "$adb" shell settings put global window_animation_scale 0
+# No system windows above the application: the hint about full screen, and "isn't responding".
+"$adb" shell settings put secure immersive_mode_confirmations confirmed
+"$adb" shell settings put global hide_error_dialogs 1
 "$adb" shell input keyevent 82
+sleep 30
 echo "ADB=$adb" >>"$GITHUB_ENV"
 echo "BUILD_TOOLS=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)" >>"$GITHUB_ENV"
