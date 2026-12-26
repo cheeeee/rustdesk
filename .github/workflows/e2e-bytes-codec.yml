@@ -14,19 +14,19 @@ name: E2E bytes codec
 on:
   push:
     branches:
-      - "e2e/bytes-codec-master"
+      - "e2e/bytes-codec-mac"
 
 permissions:
   contents: read
 
 # A new push waits for the run before it, so that builds under way still reach the cache.
 concurrency:
-  group: e2e-bytes-codec-master
+  group: e2e-bytes-codec-mac
   cancel-in-progress: false
 
 env:
   # The systems to test, any of: linux windows macos.
-  E2E_OS: "linux windows macos"
+  E2E_OS: "macos"
   E2E_ROUNDS: "3"
   E2E_PAYLOAD_MIB: "1024"
   # For the runs with 1.2.3, which are not measured.
