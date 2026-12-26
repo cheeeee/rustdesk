@@ -547,7 +547,7 @@ def relay():
 
         # Another user is another computer: own settings, own IPC, own display.
         viewer_config = "/home/viewer/.config/rustdesk"
-        output("sudo", "-u", "viewer", "mkdir", "-p", viewer_config)
+        output("sudo", "-u", "viewer", "mkdir", "-p", "-m", "700", viewer_config, "/home/viewer/run")
         for name, text in (
             ("RustDesk.toml", f"id = '{OLD_CLIENT_ID}'\n"),
             ("RustDesk2.toml", options),
@@ -561,6 +561,9 @@ def relay():
         display = os.environ["E2E_OLD_APP_DISPLAY"]
         env = ["env", "HOME=/home/viewer", f"DISPLAY={display}", "NO_AT_BRIDGE=1"]
         env += ["XDG_SESSION_TYPE=x11", "RUSTDESK_FORCED_DISPLAY_SERVER=x11"]
+        # The runner image sets these for every user, to the first one's directories.
+        env += ["XDG_CONFIG_HOME=/home/viewer/.config", "XDG_DATA_HOME=/home/viewer/.local/share"]
+        env += ["XDG_CACHE_HOME=/home/viewer/.cache", "XDG_RUNTIME_DIR=/home/viewer/run"]
         app = ["dbus-run-session", "--", executable("after"), "--connect", f"{HOST_ID}/r"]
         app += ["--password", os.environ["E2E_PASSWORD"]]
         with moving_picture():
@@ -583,6 +586,8 @@ def relay():
             fail_result(result, "the connection did not go through hbbr")
         if not result["ok"]:
             text = "\n".join(path.read_text()[-4000:] for path in logs.values())
+            find = ["sudo", "find", "/home/viewer/.local/share/logs", "-name", "*.log"]
+            text += "\n== application\n" + output(*find, "-exec", "tail", "-n", "80", "{}", "+")
             (RESULTS / f"{OS}-relay-server-log.txt").write_text(redacted(text), encoding="utf-8")
         log(json.dumps(result))
         yield result
