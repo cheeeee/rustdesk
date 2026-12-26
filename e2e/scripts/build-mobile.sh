@@ -19,6 +19,7 @@ case "$1" in
     ;;
   ios)
     patch_tree after
+    git apply e2e/client-timer.patch; git diff --stat -- src
     cargo build --locked --features flutter,hwcodec --release --target aarch64-apple-ios --lib
     ;;
   *) fail "unknown system '$1'" ;;

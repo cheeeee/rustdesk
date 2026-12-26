@@ -22,7 +22,7 @@ permissions:
 
 # A new push waits for the run before it, so that builds under way still reach the cache.
 concurrency:
-  group: e2e-bytes-codec-ios
+  group: e2e-bytes-codec-ios-2
   cancel-in-progress: false
 
 env:
@@ -55,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [macos-15-intel, macos-15, macos-latest]
+        image: [macos-15-intel]
     steps:
       - name: Checkout RustDesk
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -115,7 +115,7 @@ jobs:
           cd build/ios/iphoneos && ditto -c -k --keepParent Runner.app "$GITHUB_WORKSPACE/Runner.app.zip"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: ios-app-with-the-patch-${{ matrix.image }}
+          name: ios-app-with-both
           path: Runner.app.zip
           if-no-files-found: error
           retention-days: 14
