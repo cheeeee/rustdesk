@@ -14,5 +14,8 @@ rm -rf "rust-$version-$target"
 
 cd /workspace
 export VCPKG_ROOT=/opt/artifacts/vcpkg GITHUB_ACTIONS=true
-bash e2e/scripts/build-libs.sh linux
+for build in before after before-fixed after-fixed; do
+  git checkout -q -- src
+  bash e2e/scripts/build-upload.sh "$build"
+done
 chmod -R a+rwX e2e-out
