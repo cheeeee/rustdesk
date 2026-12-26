@@ -14,7 +14,7 @@ name: E2E bytes codec
 on:
   push:
     branches:
-      - "e2e/bytes-codec-master"
+      - "e2e/client-timer-old-host"
 
 permissions:
   contents: read
@@ -22,7 +22,7 @@ permissions:
 
 # A new push waits for the run before it, so that builds under way still reach the cache.
 concurrency:
-  group: e2e-client-timer-2
+  group: e2e-client-timer-old-host
   cancel-in-progress: false
 
 env:
@@ -50,91 +50,11 @@ defaults:
     shell: bash
 
 jobs:
-  client:
-    runs-on: windows-2022
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        build: [before-fixed, after-fixed]
-    steps:
-      # Both settings: .gitattributes has "* text=auto", which without core.eol still gives CRLF.
-      - name: Keep line endings, the patch has to apply
-        run: |
-          git config --global core.autocrlf false
-          git config --global core.eol lf
-
-      - name: Checkout RustDesk
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with:
-          repository: rustdesk/rustdesk
-          ref: ${{ env.RUSTDESK_SHA }}
-          persist-credentials: false
-          submodules: recursive
-
-      - name: Checkout the test
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with:
-          path: branch
-          persist-credentials: false
-
-      - name: Copy the test
-        run: cp -R branch/e2e e2e
-
-      - name: Restore bridge files
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: bridge
-          path: src
-          run-id: "51883228042"
-          github-token: ${{ github.token }}
-
-      - name: Install LLVM and Clang
-        uses: KyleMayes/install-llvm-action@ebc0426251bc40c7cd31162802432c68818ab8f0 # v2.0.9
-        with:
-          version: ${{ env.LLVM_VERSION }}
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
-        with:
-          toolchain: ${{ env.RUST_VERSION }}
-          targets: x86_64-pc-windows-msvc
-
-      - name: Setup vcpkg
-        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11
-        with:
-          vcpkgDirectory: C:\vcpkg
-          vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
-          doNotCache: true
-
-      - name: Restore vcpkg binary cache
-        id: vcpkg-cache
-        uses: ./.github/actions/vcpkg-cache-restore
-        with:
-          name: e2e-x86_64-pc-windows-msvc
-
-      - name: Install vcpkg dependencies
-        env:
-          VCPKG_BINARY_SOURCES: ${{ steps.vcpkg-cache.outputs.binary-sources }}
-          VCPKG_DEFAULT_HOST_TRIPLET: x64-windows-static
-        run: $VCPKG_ROOT/vcpkg install --triplet x64-windows-static --x-install-root="$VCPKG_ROOT/installed"
-
-      - name: Build the uploader
-        run: bash e2e/scripts/build-upload.sh ${{ matrix.build }}
-
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: uploader-${{ matrix.build }}
-          path: e2e-out
-          if-no-files-found: error
-          retention-days: 7
-
   upload:
-    needs: client
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, windows-11-arm]
+        os: [windows-2022]
         timer: [1ms, default]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -142,7 +62,8 @@ jobs:
       E2E_PAYLOAD_MIB: "256"
       E2E_ROUNDS: "3"
       E2E_TIMERS: ${{ matrix.timer }}
-      E2E_CLIENTS: before after before-fixed after-fixed
+      E2E_CLIENTS: before before-fixed
+      E2E_HOST: old
     steps:
       - name: Keep line endings, bash cannot run the scripts otherwise
         run: |
@@ -159,7 +80,7 @@ jobs:
           gh run download 51883228042 -R "$GITHUB_REPOSITORY" -n libs-windows -D libs
           for build in before after; do
             gh run download 51978153570 -R "$GITHUB_REPOSITORY" -n "uploader-$build" -D clients
-            gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "uploader-$build-fixed" -D clients
+            gh run download 52007995846 -R "$GITHUB_REPOSITORY" -n "uploader-$build-fixed" -D clients
           done
           sha256sum clients/*/*.exe
       - name: Assemble the host

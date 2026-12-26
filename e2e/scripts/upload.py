@@ -11,6 +11,8 @@ import sys
 import run
 
 
+# "old" is the official 1.2.3. It starts its connection manager by itself.
+HOST = os.environ.get("E2E_HOST", "before")
 CLIENTS = os.environ.get("E2E_CLIENTS", "before after").split()
 TIMERS = os.environ.get("E2E_TIMERS", "1ms default").split()
 
@@ -34,8 +36,9 @@ def main():
         for timer in TIMERS:
             for build in CLIENTS:
                 target.unlink(missing_ok=True)
-                host = run.start_host("before")
-                run.start_manager("before")
+                host = run.start_host(HOST)
+                if HOST != "old":
+                    run.start_manager(HOST)
                 out = run.WORK / "seconds.txt"
                 out.unlink(missing_ok=True)
                 program = run.ROOT / "clients" / build / f"e2e_upload{run.EXE}"
