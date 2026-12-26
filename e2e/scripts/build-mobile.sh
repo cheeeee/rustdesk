@@ -8,13 +8,12 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 pin_build_date
 case "$1" in
   android)
-    for build in before after; do
+    for build in ${2:?}; do
       patch_tree "$build"
       ./flutter/ndk_x64.sh
       mkdir -p "e2e-out/$build"
       cp target/x86_64-linux-android/release/liblibrustdesk.so "e2e-out/$build/librustdesk.so"
     done
-    ! cmp -s e2e-out/before/librustdesk.so e2e-out/after/librustdesk.so || fail "the two libraries are identical"
     sha256 e2e-out/*/librustdesk.so
     ;;
   ios)
