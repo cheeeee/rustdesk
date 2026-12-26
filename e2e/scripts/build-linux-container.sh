@@ -14,8 +14,10 @@ rm -rf "rust-$version-$target"
 
 cd /workspace
 export VCPKG_ROOT=/opt/artifacts/vcpkg GITHUB_ACTIONS=true
-for build in before after before-fixed after-fixed; do
-  git checkout -q -- src
-  bash e2e/scripts/build-upload.sh "$build"
-done
+# vcpkg built ffmpeg on the newer runner, for a glibc that has fcntl64. This container's does not.
+echo '#include <fcntl.h>
+int fcntl64(int fd, int cmd, long arg) { return fcntl(fd, cmd, arg); }' >/opt/fcntl64.c
+gcc -O2 -fPIC -c /opt/fcntl64.c -o /opt/fcntl64.o
+export RUSTFLAGS="-C link-arg=/opt/fcntl64.o"
+bash e2e/scripts/build-upload.sh "$1"
 chmod -R a+rwX e2e-out

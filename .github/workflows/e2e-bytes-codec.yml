@@ -51,6 +51,10 @@ defaults:
 
 jobs:
   client:
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [before, after, before-fixed, after-fixed]
     runs-on: ubuntu-22.04
     timeout-minutes: 180
     steps:
@@ -171,11 +175,11 @@ jobs:
             # we have libopus compiled by us.
             apt-get remove -y libopus-dev || true
           run: |
-            bash /workspace/e2e/scripts/build-linux-container.sh || exit 1
+            bash /workspace/e2e/scripts/build-linux-container.sh ${{ matrix.build }} || exit 1
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: uploader-linux
+          name: uploader-linux-${{ matrix.build }}
           path: e2e-out
           if-no-files-found: error
           retention-days: 14
@@ -201,7 +205,7 @@ jobs:
         run: |
           gh run download 51898377052 -R "$GITHUB_REPOSITORY" -n packages -D packages
           gh run download 51898377052 -R "$GITHUB_REPOSITORY" -n libs-linux -D libs
-          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n uploader-linux -D clients
+          for build in $E2E_CLIENTS; do gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "uploader-linux-$build" -D clients; done
           chmod +x clients/*/e2e_upload && sha256sum clients/*/*
       - run: bash e2e/scripts/linux-prepare.sh
       - run: bash e2e/scripts/assemble.sh linux
