@@ -19,19 +19,36 @@ SIZE = 6 << 30
 
 
 def windows():
+    """The visible windows of all RustDesk processes, but not of the connection manager."""
+    pids = set()
+    for line in run.output("tasklist", "/FI", "IMAGENAME eq rustdesk.exe", "/FO", "CSV", "/NH").splitlines():
+        parts = [part.strip('"') for part in line.split('","')]
+        if len(parts) > 1 and parts[1].isdigit():
+            pids.add(int(parts[1]))
     found = []
 
     @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     def visit(window, _):
-        title, name = ctypes.create_unicode_buffer(256), ctypes.create_unicode_buffer(256)
-        user32.GetWindowTextW(wintypes.HWND(window), title, 256)
-        user32.GetClassNameW(wintypes.HWND(window), name, 256)
-        if "FLUTTER" in name.value.upper() and user32.IsWindowVisible(wintypes.HWND(window)):
-            found.append((window, title.value))
+        handle, pid, area = wintypes.HWND(window), wintypes.DWORD(), wintypes.RECT()
+        user32.GetWindowThreadProcessId(handle, ctypes.byref(pid))
+        user32.GetWindowRect(handle, ctypes.byref(area))
+        if pid.value in pids and user32.IsWindowVisible(handle) and area.right - area.left > 200:
+            title, name = ctypes.create_unicode_buffer(256), ctypes.create_unicode_buffer(256)
+            user32.GetWindowTextW(handle, title, 256)
+            user32.GetClassNameW(handle, name, 256)
+            found.append((window, f"{pid.value} {name.value}: {title.value} {area.right - area.left}x{area.bottom - area.top}"))
         return True
 
     user32.EnumWindows(visit, wintypes.LPARAM(0))
     return found
+
+
+def to_front(shown):
+    # The start menu opens by itself on this machine. Escape closes it.
+    user32.keybd_event(0x1B, 0, 0, 0)
+    user32.keybd_event(0x1B, 0, 2, 0)
+    for window, _ in shown:
+        user32.SetWindowPos(wintypes.HWND(window), wintypes.HWND(-1), 0, 0, 0, 0, 0x0001 | 0x0002)
 
 
 def picture(name):
@@ -75,12 +92,13 @@ def main():
     peers.mkdir(exist_ok=True)
     name = "base64_" + base64.b64encode(run.ADDRESS.encode()).decode()
     job = {"id": 1, "remote": str(folder / "big.zip"), "to": str(payload), "show_hidden": True, "file_num": 0, "is_remote": False}
-    (peers / f"{name}.toml").write_text(f"[transfer]\nwrite_jobs = []\nread_jobs = ['{json.dumps(job)}']\n")
+    (peers / f"{name}.toml").write_text(f"[info]\nusername = 'runneradmin'\nhostname = 'host'\nplatform = 'Windows'\n\n[transfer]\nwrite_jobs = []\nread_jobs = ['{json.dumps(job)}']\n")
     password = os.environ["E2E_PASSWORD"]
     app = run.Process([run.executable(build), "--file-transfer", run.ADDRESS, "--password", password])
     connected = run.wait_for(lambda: "Connection opened" in run.host_log(), 60)
-    run.wait_for(lambda: any("File" in title or "127.0.0.1" in title for _, title in windows()), 30)
-    time.sleep(8)
+    time.sleep(12)
+    to_front(windows())
+    time.sleep(2)
     picture(f"{build}-1-connected")
     result = {"build": build, "connected": connected, "windows": [title for _, title in windows()]}
     # A lost connection. The settings and the log stay.
@@ -90,10 +108,12 @@ def main():
     host = run.Process([run.executable("before"), "--server"])
     result["started"] = run.wait_for(lambda: received(folder) > 0, 40)
     result["windows_after"] = [title for _, title in windows()]
+    result["peer_file"] = (peers / f"{name}.toml").exists()
     picture(f"{build}-2-transfer")
     if result["started"]:
-        time.sleep(2)
         shown = windows()
+        to_front(shown)
+        time.sleep(2)
         result["open"] = rate(folder, 6)
         for window, _ in shown:
             user32.ShowWindow(wintypes.HWND(window), 6)
