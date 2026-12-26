@@ -33,7 +33,7 @@ jobs:
           bash e2e/scripts/assemble-arm.sh windows
           case "${{ matrix.build }}" in
             *-fixed)
-              gh run download 51988103359 -R "$GITHUB_REPOSITORY" -n "uploader-arm-${{ matrix.build }}" -D fixed
+              gh run download 52007998595 -R "$GITHUB_REPOSITORY" -n "uploader-arm-${{ matrix.build }}" -D fixed
               cp -R apps/before "apps/${{ matrix.build }}"
               cp "fixed/${{ matrix.build }}/librustdesk.dll" "apps/${{ matrix.build }}/librustdesk.dll" ;;
           esac
