@@ -22,7 +22,7 @@ permissions:
 
 # A new push waits for the run before it, so that builds under way still reach the cache.
 concurrency:
-  group: e2e-mac-intel
+  group: e2e-mac-intel-2
   cancel-in-progress: false
 
 env:
@@ -50,17 +50,6 @@ defaults:
     shell: bash
 
 jobs:
-  package:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - name: Keep the official package, the nightly ones are replaced every day
-        run: |
-          curl -sSfL --retry 3 -o rustdesk.dmg https://github.com/rustdesk/rustdesk/releases/download/nightly/rustdesk-1.5.5-x86_64.dmg
-          echo "16ed2a7cfba05a8b8896a0ec857ac0d31af2ab796b0ba6fe56eee74e7515ed5b  rustdesk.dmg" | sha256sum -c -
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with: {name: package, path: rustdesk.dmg, retention-days: 7}
-
   client:
     # As the release: its cidre needs that Xcode. The result runs from macOS 12.3 on.
     strategy:
@@ -90,7 +79,6 @@ jobs:
 
       - name: Install build runtime
         run: |
-          brew install llvm
           command -v pkg-config || brew install pkg-config
           # NASM 2.x, as the release: aom and others do not build with 3.x.
           curl -sSfLO https://www.nasm.us/pub/nasm/releasebuilds/2.16.03/macosx/nasm-2.16.03-macosx.zip
@@ -139,7 +127,7 @@ jobs:
           retention-days: 14
 
   upload:
-    needs: [package, client]
+    needs: client
     runs-on: macos-15-intel
     timeout-minutes: 60
     env:
@@ -153,7 +141,7 @@ jobs:
         with: {persist-credentials: false}
       - name: Get the builds and the official host
         run: |
-          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n package -D package
+          gh run download 52023958104 -R "$GITHUB_REPOSITORY" -n package -D package
           for build in $E2E_CLIENTS; do gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "uploader-macos-$build" -D clients; done
           chmod +x clients/*/e2e_upload && file clients/*/e2e_upload && shasum -a 256 clients/*/*
           mkdir -p mnt apps/before
